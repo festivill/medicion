@@ -197,13 +197,41 @@ def _merge_db(src_path, dst_path, table_keys):
         dst.close()
 
 
+def _extraer_zip(zf, destino):
+    """Extrae el ZIP preservando los permisos Unix que trae cada entrada.
+
+    zipfile.extractall() los descarta y deja todo en 0644: el lanzador
+    (run.sh) perdía el bit de ejecución en cada actualización y el acceso
+    directo del escritorio dejaba de abrir la aplicación."""
+    for zi in zf.infolist():
+        ruta = zf.extract(zi, destino)
+        modo = (zi.external_attr >> 16) & 0o7777
+        if modo:   # 0 = el ZIP no trae permisos (p.ej. creado en Windows)
+            try:
+                os.chmod(ruta, modo)
+            except OSError:
+                pass
+
+
+def _restaurar_ejecutables(app_dir):
+    """Red de seguridad: deja los lanzadores ejecutables aunque el ZIP no
+    haya traído permisos (ZIP generado en Windows, umask restrictiva, etc.)."""
+    for rel in ("run.sh", "instalar.sh", os.path.join("tests", "run_all.sh")):
+        ruta = os.path.join(app_dir, rel)
+        if os.path.isfile(ruta):
+            try:
+                os.chmod(ruta, os.stat(ruta).st_mode | 0o111)
+            except OSError:
+                pass
+
+
 def _apply_update(zip_bytes, app_dir):
     """Extrae el ZIP a una carpeta temporal y copia los archivos al app_dir.
     Preserva archivos de datos locales. Devuelve (ok, mensaje)."""
     tmp_root = tempfile.mkdtemp(prefix="medicion45_upd_")
     try:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-            zf.extractall(tmp_root)
+            _extraer_zip(zf, tmp_root)
 
         entries = [e for e in os.listdir(tmp_root) if os.path.isdir(os.path.join(tmp_root, e))]
         if not entries:
@@ -237,6 +265,7 @@ def _apply_update(zip_bytes, app_dir):
                         return False, f"No se pudo reemplazar {rel_file}: {e}"
                 except Exception as e:
                     return False, f"Error copiando {rel_file}: {e}"
+        _restaurar_ejecutables(app_dir)
         return True, "Actualización aplicada correctamente."
     finally:
         try:
