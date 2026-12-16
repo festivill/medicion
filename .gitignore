@@ -3,7 +3,6 @@ __pycache__/
 *.pyo
 *.db
 !aduanas.db
-!funcionarios.db
 *.meg
 autosave.json
 split_source.py

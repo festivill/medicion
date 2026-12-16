@@ -45,14 +45,13 @@ PRESERVE_NAMES = {
 # copia local del cliente en vez de reemplazarla. Las filas del repo se
 # insertan/actualizan según su clave natural; las filas que el cliente cargó
 # localmente (claves que no están en el repo) se conservan.
+# funcionarios.db NO se distribuye (datos personales): cada instalación crea la
+# suya en blanco y ninguna actualización la toca.
 MERGE_DB_KEYS = {
     "aduanas.db": {
         "aduanas": ("codigo",),
         "lugares_operativos": ("codigo", "aduana_codigo"),
         "funciones": ("nombre",),
-    },
-    "funcionarios.db": {
-        "funcionarios": ("cuil", "funcion"),
     },
 }
 
