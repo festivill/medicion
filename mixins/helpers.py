@@ -55,31 +55,27 @@ class HelpersMixin:
         if key not in self.vars: self.vars[key] = tk.StringVar(value=default)
         return self.vars[key]
 
-    def _ddt_actor(self, ddt_obj, key):
-        """Actor (despachante/imex/ATA o CUIT) del documento; si el documento
-        no lo tiene cargado, cae a la carátula global."""
-        v = ""
-        try:
-            sv = ddt_obj.get(key) if ddt_obj else None
-            v = sv.get().strip() if isinstance(sv, tk.StringVar) else str(sv or "").strip()
-        except: pass
-        return v or self.get_var(self.DDT_ACTOR_GLOBAL[key]).get()
+    @staticmethod
+    def _ddt_actor(ddt_obj, key):
+        """Lee exclusivamente el documento indicado, incluso si el dato está vacío."""
+        valor = ddt_obj.get(key) if ddt_obj else None
+        if isinstance(valor, tk.StringVar):
+            valor = valor.get()
+        return str(valor or "").strip()
 
     def _actores_pdf(self, ddt_obj=None):
-        """Actores a imprimir en un PDF. Con ddt_obj: los de ese documento
-        (fallback carátula). Sin ddt_obj (reporte general): los valores
-        distintos entre todos los documentos, unidos con ' / '."""
+        """En la planilla general, mostrar una sola vez cada par nombre/CUIT."""
+        documentos = self.ddt_data if ddt_obj is None else [ddt_obj]
         res = {}
-        for k in self.DDT_ACTOR_KEYS:
-            if ddt_obj is not None:
-                res[k] = self._ddt_actor(ddt_obj, k)
-            else:
-                vistos = []
-                for d in self.ddt_data:
-                    sv = d.get(k)
-                    val = sv.get().strip() if isinstance(sv, tk.StringVar) else ""
-                    if val and val not in vistos: vistos.append(val)
-                res[k] = " / ".join(vistos) if vistos else self.get_var(self.DDT_ACTOR_GLOBAL[k]).get()
+        for actor, clave_cuit in self.DDT_ACTOR_PARES:
+            vistos = []
+            for doc in documentos:
+                nombre = self._ddt_actor(doc, actor)
+                cuit = self._ddt_actor(doc, clave_cuit)
+                texto = f"{nombre} ({cuit})" if nombre and cuit else nombre or cuit
+                if texto and texto not in vistos:
+                    vistos.append(texto)
+            res[actor] = " / ".join(vistos)
         return res
 
     def parse_float(self, value):

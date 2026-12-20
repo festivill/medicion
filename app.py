@@ -223,14 +223,14 @@ class PlanillaFinalApp(HelpersMixin, CalculosMixin, CaratulaUIMixin, TanquesUIMi
         except Exception:
             pass
 
-    # Actores propios de cada declaración detallada (con su CUIT)
-    DDT_ACTOR_KEYS = ("despachante", "cuit_desp", "impexp", "cuit_impexp", "ata", "cuit_ata")
-    # Mapeo actor del DDT → campo global de la carátula (fallback)
-    DDT_ACTOR_GLOBAL = {
-        "despachante": "car_despachante", "cuit_desp": "car_cuit_desp",
-        "impexp": "car_impexp", "cuit_impexp": "car_cuit_impexp",
-        "ata": "car_ata", "cuit_ata": "car_cuit_ata",
-    }
+    # El nombre y el CUIT de cada interviniente pertenecen al mismo documento.
+    DDT_ACTOR_PARES = (
+        ("despachante", "cuit_desp"),
+        ("impexp", "cuit_impexp"),
+        ("ata", "cuit_ata"),
+    )
+    DDT_ACTOR_KEYS = tuple(k for par in DDT_ACTOR_PARES for k in par)
+    ACTORES_CARATULA_ANTIGUA = tuple("car_" + k for k in DDT_ACTOR_KEYS)
 
     # Lookup de códigos de aduana → nombre
     _ADUANA_LOOKUP = {
@@ -373,5 +373,5 @@ class PlanillaFinalApp(HelpersMixin, CalculosMixin, CaratulaUIMixin, TanquesUIMi
     # ═══════════════════════════════════════════════════════════════════════
     # Datos operativos de cada medición: NO se guardan en la plantilla
     CARATULA_EXCLUIR = ("car_fecha", "car_num_planilla_gen", "car_mani",
-                        "car_conocimientos", "car_tipo_cambio")
+                        "car_conocimientos", "car_tipo_cambio") + ACTORES_CARATULA_ANTIGUA
 

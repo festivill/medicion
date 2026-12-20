@@ -51,7 +51,8 @@ from applog import app_dir as _app_dir, instalar_hooks as _instalar_hooks
 
 
 class PersistenciaMixin:
-    def auto_save_loop(self):
+    def _datos_medicion(self):
+        """Datos compartidos por el autoguardado y los archivos .meg."""
         clean_ddts = []
         for d in self.ddt_data:
             c_d = {
@@ -79,11 +80,17 @@ class PersistenciaMixin:
                     "densidad": s["densidad"].get()
                 })
             clean_ddts.append(c_d)
-        data = {k: v.get() for k, v in self.vars.items() if "tkinter" not in k and "<module" not in k}
+        data = {k: v.get() for k, v in self.vars.items()
+                if "tkinter" not in k and "<module" not in k
+                and k not in self.ACTORES_CARATULA_ANTIGUA}
         data["_ddt_struct"] = clean_ddts
         data["_tank_list"] = self.lista_tanques
         data["_carb_list"] = self.lista_carbonera
         data["_funcionarios"] = [{"cuil": f["cuil"].get(), "legajo": f["legajo"].get(), "apellido": f["apellido"].get(), "nombre": f["nombre"].get(), "funcion": f["funcion"].get()} for f in self.funcionarios_data]
+        return data
+
+    def auto_save_loop(self):
+        data = self._datos_medicion()
         # No pisar el autosave con una sesión en blanco: si todavía no hay datos
         # reales cargados (app recién abierta, antes de recuperar o cargar un .meg),
         # se conserva el autosave previo para poder recuperarlo (_recuperar_autosave).
@@ -101,7 +108,7 @@ class PersistenciaMixin:
         return d
 
     def guardar_caratula(self):
-        """Guarda la carátula actual (buque, actores, aduana, tipo, etc.)
+        """Guarda la carátula actual (buque, aduana, tipo, etc.)
         como plantilla reutilizable, sin datos de medición."""
         from tkinter import simpledialog
         sugerido = self.get_var("car_buque").get().strip() or self.get_var("car_patente").get().strip() or "caratula"
@@ -198,40 +205,9 @@ class PersistenciaMixin:
         _buque_meg = self.clean_filename(self.get_var('car_buque').get()) or 'medicion'
         _fecha_meg = datetime.now().strftime('%Y%m%d')
         f = filedialog.asksaveasfilename(defaultextension=".meg", initialfile=f"{_buque_meg}_{_fecha_meg}", filetypes=[("Archivos MEG", "*.meg"), ("Todos", "*.*")])
-        if f: 
-            clean_ddts = []
-            for d in self.ddt_data:
-                c_d = {
-                    "numero": d["numero"].get(),
-                    "num_planilla": d["num_planilla"].get(),
-                    "tipo_doc": d["tipo_doc"].get(),
-                    "producto": d["producto"].get(),
-                    "pos_arancel": d["pos_arancel"].get(),
-                    "densidad": d["densidad"].get(),
-                    "litros": d["litros"].get(),
-                    "kilos": d["kilos"].get(),
-                    "valor_litro": d["valor_litro"].get() if "valor_litro" in d else "",
-                    "divisa": d["divisa"].get() if "divisa" in d else "ARS",
-                    "divisa_desc": d["divisa_desc"].get() if "divisa_desc" in d else "",
-                    "tipo_cambio": d["tipo_cambio"].get() if "tipo_cambio" in d else "",
-                    "salidas": []
-                }
-                for _ak in self.DDT_ACTOR_KEYS:
-                    c_d[_ak] = d[_ak].get() if _ak in d else ""
-                for s in d["salidas"]:
-                    c_d["salidas"].append({
-                        "numero": s["numero"].get(),
-                        "litros": s["litros"].get(),
-                        "kilos": s["kilos"].get(),
-                        "densidad": s["densidad"].get()
-                    })
-                clean_ddts.append(c_d)
-            data = {k: v.get() for k, v in self.vars.items() if "tkinter" not in k and "<module" not in k}
-            data["_ddt_struct"] = clean_ddts
+        if f:
+            data = self._datos_medicion()
             data["_tipo_medio"] = self.get_tipo_medio()
-            data["_tank_list"] = self.lista_tanques
-            data["_carb_list"] = self.lista_carbonera
-            data["_funcionarios"] = [{"cuil": f["cuil"].get(), "legajo": f["legajo"].get(), "apellido": f["apellido"].get(), "nombre": f["nombre"].get(), "funcion": f["funcion"].get()} for f in self.funcionarios_data]
             with open(f, 'w') as file: json.dump(data, file)
 
     def cargar_datos(self):
@@ -253,8 +229,8 @@ class PersistenciaMixin:
         for k in ("car_buque", "car_patente", "car_imo"):
             if str(data.get(k, "")).strip():
                 return True
-        for d in data.get("_ddt_struct", []):
-            if isinstance(d, dict) and str(d.get("numero", "")).strip():
+        for d in data.get("_ddt_struct", data.get("_ddt_list", [])):
+            if isinstance(d, dict) and any(self._ddt_actor(d, k) for k in ("numero", *self.DDT_ACTOR_KEYS)):
                 return True
         SUFIJOS = ("_s_corr", "_alt_uti", "_s_tierra", "_agua_lectura",
                    "_vol_nat_prod", "_vol_bruto", "_vol_liq",
@@ -293,6 +269,26 @@ class PersistenciaMixin:
         except Exception:
             traceback.print_exc()
 
+    def _documentos_medicion(self, data):
+        """Migra la carátula antigua sólo al abrir .meg o recuperar el autoguardado."""
+        documentos = data.get("_ddt_struct", data.get("_ddt_list"))
+        for original in documentos or [{"producto": "GASOIL"}]:
+            doc = dict(original)
+            for actor, cuit in self.DDT_ACTOR_PARES:
+                nombre_doc = self._ddt_actor(doc, actor)
+                cuit_doc = self._ddt_actor(doc, cuit)
+                nombre_anterior = self._ddt_actor(data, "car_" + actor)
+                cuit_anterior = self._ddt_actor(data, "car_" + cuit)
+                # No asociar el CUIT de otra persona a un nombre ya cargado.
+                # Si falta sólo una parte, la otra tiene que coincidir.
+                if not nombre_doc and not cuit_doc:
+                    doc[actor], doc[cuit] = nombre_anterior, cuit_anterior
+                elif not cuit_doc and nombre_doc.casefold() == nombre_anterior.casefold():
+                    doc[cuit] = cuit_anterior
+                elif not nombre_doc and cuit_doc.replace("-", "") == cuit_anterior.replace("-", ""):
+                    doc[actor] = nombre_anterior
+            yield doc
+
     def _aplicar_datos(self, data):
         """Carga un dict de medición (de .meg o del autosave) en la app y
         reconstruye la UI. Compartido por cargar_datos y _recuperar_autosave."""
@@ -300,7 +296,7 @@ class PersistenciaMixin:
         for key in list(self.vars.keys()): self.vars[key].set("")
         self.vars.clear()
         for k,v in data.items():
-            if k.startswith("_"): continue
+            if k.startswith("_") or k in self.ACTORES_CARATULA_ANTIGUA: continue
             if "tkinter" in k or "<module" in k: continue
             self.get_var(k).set(v)
         if "_tipo_medio" in data:
@@ -329,12 +325,5 @@ class PersistenciaMixin:
         for d in self.ddt_data[:]: d["main_frame"].destroy()
         self.ddt_data = []
         self.ddt_counter = 0
-        if "_ddt_struct" in data:
-            for ddt_d in data["_ddt_struct"]:
-                self.agregar_ddt_row(data=ddt_d)
-        elif "_ddt_list" in data:  # compatibilidad con archivos viejos
-            for ddt_d in data["_ddt_list"]:
-                self.agregar_ddt_row(data=ddt_d)
-        elif not self.ddt_data:
-            self.agregar_ddt_row(def_prod="GASOIL")
-
+        for documento in self._documentos_medicion(data):
+            self.agregar_ddt_row(data=documento)

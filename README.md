@@ -26,6 +26,21 @@ Para abrir el programa: el acceso directo **"Sistema de Medición"**, o
 El detalle de qué descarga y configura cada instalador está en
 [`INSTALL.md`](INSTALL.md).
 
+## Documentos y salidas
+
+Cargá el despachante, el importador o exportador, la agencia marítima (ATA)
+y sus CUIT en el primer documento. Al agregar otro, se copian esos datos
+una vez. Podés editarlos por separado o usar **Copiar del 1er doc**.
+
+Cada cargo o denuncia usa los datos de su documento. El PDF muestra el
+operador y la agencia con sus CUIT. El Word muestra el nombre del operador.
+Las planillas incluyen también al despachante.
+
+Al abrir mediciones antiguas, el programa recupera los datos de la carátula
+si el documento no los tenía. Si falta solo el nombre o el CUIT, completa
+el par cuando coincide el otro dato. Las plantillas de carátula no cambian
+los intervinientes de los documentos.
+
 ## Actualización automática
 
 Al abrirse, el programa consulta en segundo plano si hay una versión nueva

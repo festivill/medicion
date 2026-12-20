@@ -21,7 +21,7 @@ from tkinter import ttk, messagebox, filedialog
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib import colors
 from reportlab.pdfgen import canvas
-from reportlab.lib.utils import ImageReader
+from reportlab.lib.utils import ImageReader, simpleSplit
 import json
 import os
 from datetime import datetime
@@ -3491,36 +3491,51 @@ class PdfReportsMixin:
         all_ddts_assigned = set()
         all_prods_assigned = set()
         for tk_name in tank_list:
-            d = self.get_var(f"inicial_{tk_name}_ddt_assign").get()
+            for etapa in ("inicial", "final"):
+                d = self.get_var(f"{etapa}_{tk_name}_ddt_assign").get()
+                if d: all_ddts_assigned.add(d)
             p = self.get_var(f"inicial_{tk_name}_prod_name").get()
-            if d: all_ddts_assigned.add(d)
             if p: all_prods_assigned.add(p)
-        txt_ddt = ", ".join(sorted(list(all_ddts_assigned)))
+        # La planilla parcial puede corresponder al documento de la etapa final.
+        if is_partial:
+            all_ddts_assigned = {doc_num_safe}
+        txt_ddt = ", ".join(sorted(all_ddts_assigned))
         label_ddt_title = "Documentos" if len(all_ddts_assigned) > 1 else "Documento"
-        txt_prod = ", ".join(sorted(list(all_prods_assigned)))
+        txt_prod = ", ".join(sorted(all_prods_assigned))
         y_header_start = h - 90
-        col1 = 53; col2 = 335; col3 = 595 
+        col1 = 53; col2 = 335; col3 = 595
         c.setFont("Helvetica", 8)
-        # Actores: del documento si es reporte parcial; si es general, los de
-        # todos los documentos (distintos, unidos con ' / '), fallback carátula
-        _act = self._actores_pdf(ddt_obj if is_partial else None)
-        c.drawString(col1, y_header_start,    f"Buque: {self.get_var('car_buque').get()} (IMO: {self.get_var('car_imo').get()})")
-        c.drawString(col1, y_header_start-12, f"Despachante: {_act['despachante']} ({_act['cuit_desp']})")
-        c.drawString(col1, y_header_start-24, f"Importador/Exportador: {_act['impexp']} ({_act['cuit_impexp']})")
-        c.drawString(col1, y_header_start-36, f"MANI: {self.get_var('car_mani').get()}")
+        actores = self._actores_pdf(ddt_obj or {}) if is_partial else self._actores_pdf()
         aduana_cod  = self.aduana_codigo()
         aduana_nom  = self.aduana_nombre()
         lugar_op_val = (self.get_var("car_lop_codigo").get() + " " + self.get_var("car_lop_desc").get()).strip()
         aduana_str  = f"Aduana: {aduana_cod} - {aduana_nom}" if aduana_cod else f"Aduana: {aduana_nom}"
-        c.drawString(col1, y_header_start-48, aduana_str)
-        c.drawString(col1, y_header_start-60, f"{label_ddt_title}: {txt_ddt}")
-        if lugar_op_val:
-            c.drawString(col1, y_header_start-72, f"Lugar Op.: {lugar_op_val}")
-        c.drawString(col2, y_header_start,    aduana_str)
-        c.drawString(col2, y_header_start-12, f"ATA: {_act['ata']} ({_act['cuit_ata']})")
-        c.drawString(col2, y_header_start-24, f"Viaje: {self.get_var('car_conocimientos').get()}")
-        c.drawString(col2, y_header_start-36, f"Producto: {txt_prod}")
-        current_y = y_header_start - 84  # shifted down for Lugar Op line
+
+        # Varios intervinientes pueden ocupar más de un renglón por columna.
+        def columna(x, ancho, textos):
+            y = y_header_start
+            for texto in textos:
+                for linea in simpleSplit(texto, "Helvetica", 8, ancho):
+                    c.drawString(x, y, linea)
+                    y -= 12
+            return y
+
+        y_izq = columna(col1, col2 - col1 - 8, [
+            f"Buque: {self.get_var('car_buque').get()} (IMO: {self.get_var('car_imo').get()})",
+            f"Despachante: {actores['despachante']}",
+            f"Importador/Exportador: {actores['impexp']}",
+            f"MANI: {self.get_var('car_mani').get()}",
+            aduana_str,
+            f"{label_ddt_title}: {txt_ddt}",
+            f"Lugar Op.: {lugar_op_val}" if lugar_op_val else "",
+        ])
+        y_der = columna(col2, col3 - col2 - 8, [
+            aduana_str,
+            f"ATA: {actores['ata']}",
+            f"Viaje: {self.get_var('car_conocimientos').get()}",
+            f"Producto: {txt_prod}",
+        ])
+        current_y = min(y_header_start - 84, y_izq, y_der - 24)
         if is_partial and ddt_obj:
             tot_sal_l = 0; tot_sal_k = 0
             for s in ddt_obj["salidas"]:
@@ -3542,7 +3557,7 @@ class PdfReportsMixin:
             dens_ddt = self.parse_float(ddt_obj['densidad'].get())
             tipo_doc_str = ddt_obj['tipo_doc'].get() if 'tipo_doc' in ddt_obj else "Detallada"
             c.drawString(col1, current_y, f"Documento {tipo_doc_str}: Litros {doc_l:,.0f}, Kilos {doc_k:,.0f}, Densidad {dens_ddt}")
-            y_diff_top = y_header_start - 48 
+            y_diff_top = y_der
             col_font_l = colors.red if is_red_l else colors.blue
             txt_l = f"Diferencias Litros (15°C) {label_diff}: {diff_l:,.0f} ({permil_l:.2f} ‰)"
             c.setFillColor(col_font_l)

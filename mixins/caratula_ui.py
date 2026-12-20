@@ -414,29 +414,14 @@ class CaratulaUIMixin:
         entry_imo = tk.Entry(frame_top, textvariable=self.get_var("car_imo"), font=_fnt_n)
         entry_imo.grid(row=1, column=3, sticky="ew", padx=5, ipady=2)
 
-        # ── Filas fijas comunes ──────────────────────────────────────────────
-        campos_fijos = [
-            ("Despachante de Aduana:", "car_despachante", 2, 0), ("CUIT Despachante:", "car_cuit_desp", 2, 2),
-            ("Importador / Exportador:", "car_impexp", 3, 0), ("CUIT Imp/Exp:", "car_cuit_impexp", 3, 2),
-            ("Agencia Marítima (ATA):", "car_ata", 4, 0), ("CUIT ATA:", "car_cuit_ata", 4, 2),
-            ("N° MANI:", "car_mani", 5, 0), ("N° Viaje:", "car_conocimientos", 5, 2),
-        ]
-        cuit_fields = ["car_cuit_desp", "car_cuit_impexp", "car_cuit_ata"]
-        lbl_ata = None; lbl_cuit_ata = None; e_ata = None; e_cuit_ata = None
-        lbl_mani = None; e_mani = None
-        for item in campos_fijos:
-            lbl_txt, key, r, c_col = item
-            lbl_w = ttk.Label(frame_top, text=lbl_txt, font=_fnt_b)
-            lbl_w.grid(row=r, column=c_col, sticky="e", padx=5, pady=6)
-            e_w = tk.Entry(frame_top, textvariable=self.get_var(key), font=_fnt_n)
-            e_w.grid(row=r, column=c_col+1, sticky="ew", padx=5, ipady=2)
-            if key in cuit_fields:
-                var_ref = self.get_var(key)
-                e_w.bind("<FocusOut>", lambda ev, wdg=e_w, v=var_ref: self.on_cuit_validate(wdg, v))
-            # Save refs for dynamic hiding
-            if key == "car_ata": lbl_ata = lbl_w; e_ata = e_w
-            if key == "car_cuit_ata": lbl_cuit_ata = lbl_w; e_cuit_ata = e_w
-            if key == "car_mani": lbl_mani = lbl_w; e_mani = e_w
+        lbl_mani = ttk.Label(frame_top, text="N° MANI:", font=_fnt_b)
+        lbl_mani.grid(row=5, column=0, sticky="e", padx=5, pady=6)
+        tk.Entry(frame_top, textvariable=self.get_var("car_mani"), font=_fnt_n).grid(
+            row=5, column=1, sticky="ew", padx=5, ipady=2)
+        ttk.Label(frame_top, text="N° Viaje:", font=_fnt_b).grid(
+            row=5, column=2, sticky="e", padx=5, pady=6)
+        tk.Entry(frame_top, textvariable=self.get_var("car_conocimientos"), font=_fnt_n).grid(
+            row=5, column=3, sticky="ew", padx=5, ipady=2)
 
         # ── Extra fields: tanques de tierra (techo flotante offset + diámetro) ──
         lbl_radio = ttk.Label(frame_top, text="Radio Interno (m):", font=_fnt_b)
@@ -512,17 +497,7 @@ class CaratulaUIMixin:
                 lbl_imo.config(text="N Expediente / Contrato:")
                 lbl_imo.grid(); entry_imo.grid()
 
-            # ATA: solo marino
-            for w in (lbl_ata, e_ata, lbl_cuit_ata, e_cuit_ata):
-                if w:
-                    try:
-                        if mar: w.grid()
-                        else: w.grid_remove()
-                    except: pass
-
-            # MANI label
-            if lbl_mani:
-                lbl_mani.config(text="N° MANI:" if mar else "N° Expediente:")
+            lbl_mani.config(text="N° MANI:" if mar else "N° Expediente:")
 
             # Fila 4 extras
             for w in (lbl_radio_cam, e_radio_cam, lbl_largo_cam, e_largo_cam,
@@ -1070,46 +1045,41 @@ class CaratulaUIMixin:
                 edit_obj["numero"].set(desc)
                 edit_obj["tipo_doc"].set(tipo_doc_val)
             else:
-                self.agregar_ddt_row(data={"numero": desc, "tipo_doc": tipo_doc_val, "producto": "", 
-                                           "pos_arancel": "", "litros": "", "kilos": "", "densidad": "",
-                                           "num_planilla": "", "valor_litro": ""})
+                self.agregar_ddt_row(numero=desc, tipo_doc=tipo_doc_val)
 
         f_bot = tk.Frame(dlg)
         f_bot.pack(pady=10)
         tk.Button(f_bot, text="ACEPTAR", bg="#27AE60", fg="white", font=("Arial", 8, "bold"), command=aceptar).pack(side="left", padx=10)
         tk.Button(f_bot, text="Cancelar", bg="#E74C3C", fg="white", font=("Arial", 10), command=dlg.destroy).pack(side="left", padx=10)
 
-    def agregar_ddt_row(self, def_prod="", data=None):
+    def _actores_primer_documento(self):
+        if not self.ddt_data:
+            return {}
+        return {k: self._ddt_actor(self.ddt_data[0], k) for k in self.DDT_ACTOR_KEYS}
+
+    def agregar_ddt_row(self, def_prod="", data=None, *, numero="", tipo_doc="Detallada"):
+        # La copia es independiente y sólo se hace al crear un documento.
+        # Al abrir un archivo, hasta los campos vacíos deben respetarse.
+        if data is None:
+            data = self._actores_primer_documento()
         self.ddt_counter += 1
-        did = str(self.ddt_counter)
         obj = {
-            "id": did,
-            "numero": tk.StringVar(value=data["numero"] if data else ""),
-            "num_planilla": tk.StringVar(value=data["num_planilla"] if data and "num_planilla" in data else ""),
-            "tipo_doc": tk.StringVar(value=data["tipo_doc"] if data and "tipo_doc" in data else "Detallada"),
-            "producto": tk.StringVar(value=data["producto"] if data else def_prod),
-            "pos_arancel": tk.StringVar(value=data["pos_arancel"] if data else ""),
-            "litros": tk.StringVar(value=data["litros"] if data else ""),
-            "kilos": tk.StringVar(value=data["kilos"] if data else ""),
-            "densidad": tk.StringVar(value=data["densidad"] if data else ""),
-            "valor_litro": tk.StringVar(value=data["valor_litro"] if data and "valor_litro" in data else ""),
-            "divisa": tk.StringVar(value=data["divisa"] if data and "divisa" in data else "ARS"),
-            "tipo_cambio": tk.StringVar(value=data["tipo_cambio"] if data and "tipo_cambio" in data else ""),
+            "id": str(self.ddt_counter),
+            "numero": tk.StringVar(value=data.get("numero", numero)),
+            "num_planilla": tk.StringVar(value=data.get("num_planilla", "")),
+            "tipo_doc": tk.StringVar(value=data.get("tipo_doc", tipo_doc)),
+            "producto": tk.StringVar(value=data.get("producto", def_prod)),
+            "pos_arancel": tk.StringVar(value=data.get("pos_arancel", "")),
+            "litros": tk.StringVar(value=data.get("litros", "")),
+            "kilos": tk.StringVar(value=data.get("kilos", "")),
+            "densidad": tk.StringVar(value=data.get("densidad", "")),
+            "valor_litro": tk.StringVar(value=data.get("valor_litro", "")),
+            "divisa": tk.StringVar(value=data.get("divisa", "ARS")),
+            "tipo_cambio": tk.StringVar(value=data.get("tipo_cambio", "")),
             "salidas": [], "main_frame": None, "salidas_frame": None
         }
-        # ── Actores del documento (cada detallada puede tener su propio
-        #    despachante / importador-exportador / ATA). Al agregar un doc
-        #    nuevo se precargan desde el primer documento que los tenga. ──
-        def _actor_ini(k):
-            if data is not None:
-                return data.get(k, "")
-            for d_prev in self.ddt_data:
-                v_prev = d_prev.get(k)
-                if isinstance(v_prev, tk.StringVar) and v_prev.get().strip():
-                    return v_prev.get()
-            return ""
-        for _ak in self.DDT_ACTOR_KEYS:
-            obj[_ak] = tk.StringVar(value=_actor_ini(_ak))
+        for key in self.DDT_ACTOR_KEYS:
+            obj[key] = tk.StringVar(value=data.get(key) or "")
         obj["litros"].trace_add("write", lambda *args: self.auto_calc_densidad(obj["litros"], obj["kilos"], obj["densidad"]))
         obj["kilos"].trace_add("write", lambda *args: self.auto_calc_densidad(obj["litros"], obj["kilos"], obj["densidad"]))
 
@@ -1155,7 +1125,7 @@ class CaratulaUIMixin:
         tk.Button(f_header, text="  ELIMINAR  ", bg="red", fg="white", font=("Arial", 8, "bold"),
                   command=lambda: self.borrar_ddt(obj)).grid(row=2, column=9, columnspan=3, padx=8, pady=3, sticky="e")
         # Campo descripción de divisa (visible solo si "Otra")
-        obj["divisa_desc"] = tk.StringVar(value=data["divisa_desc"] if data and "divisa_desc" in data else "")
+        obj["divisa_desc"] = tk.StringVar(value=data.get("divisa_desc", ""))
         lbl_divisa_desc = tk.Label(f_header, text="Desc. Divisa:", font=("Arial", 9), fg="#6A1B9A")
         e_divisa_desc = ttk.Entry(f_header, textvariable=obj["divisa_desc"], width=12)
         def toggle_divisa_desc(*args):
@@ -1179,23 +1149,25 @@ class CaratulaUIMixin:
         tk.Label(f_header, text="CUIT:", font=_fga, fg="#1B4F72").grid(row=3, column=7, sticky="e", padx=2, pady=(8, 0))
         e_ci = tk.Entry(f_header, textvariable=obj["cuit_impexp"], width=14)
         e_ci.grid(row=3, column=8, columnspan=2, sticky="w", padx=3, pady=(8, 0))
-        tk.Label(f_header, text="ATA:", font=_fga, fg="#1B4F72").grid(row=4, column=0, sticky="e", padx=2, pady=(2, 4))
+        tk.Label(f_header, text="Agencia (ATA):", font=_fga, fg="#1B4F72").grid(row=4, column=0, sticky="e", padx=2, pady=(2, 4))
         ttk.Entry(f_header, textvariable=obj["ata"], width=28).grid(row=4, column=1, sticky="ew", padx=3, pady=(2, 4))
         tk.Label(f_header, text="CUIT:", font=_fga, fg="#1B4F72").grid(row=4, column=2, sticky="e", padx=2, pady=(2, 4))
         e_ca = tk.Entry(f_header, textvariable=obj["cuit_ata"], width=14)
         e_ca.grid(row=4, column=3, sticky="w", padx=3, pady=(2, 4))
         for _ew, _ev in ((e_cd, obj["cuit_desp"]), (e_ci, obj["cuit_impexp"]), (e_ca, obj["cuit_ata"])):
             _ew.bind("<FocusOut>", lambda ev, wdg=_ew, v=_ev: self.on_cuit_validate(wdg, v))
-        def _copiar_actores(o=obj):
-            src = next((d for d in self.ddt_data if d is not o and any(
-                isinstance(d.get(k), tk.StringVar) and d.get(k).get().strip()
-                for k in self.DDT_ACTOR_KEYS)), None)
-            if not src: return
-            for k in self.DDT_ACTOR_KEYS:
-                sv = src.get(k)
-                if isinstance(sv, tk.StringVar): o[k].set(sv.get())
-        tk.Button(f_header, text="⧉ Copiar del 1er doc", bg="#5D6D7E", fg="white", font=("Arial", 8),
-                  command=_copiar_actores).grid(row=4, column=4, columnspan=3, sticky="w", padx=3, pady=(2, 4))
+
+        def _copiar_actores():
+            actores = self._actores_primer_documento()
+            if any(actores.values()):
+                for key, valor in actores.items():
+                    obj[key].set(valor)
+
+        if self.ddt_data:
+            boton = tk.Button(f_header, text="⧉ Copiar del 1er doc", bg="#5D6D7E", fg="white",
+                              font=("Arial", 8), command=_copiar_actores)
+            boton.grid(row=4, column=4, columnspan=3, sticky="w", padx=3, pady=(2, 4))
+            obj["boton_copiar"] = boton
         # T/C now in row=1 cols 10-11 above
         f_sub = ttk.Frame(frame)
         f_sub.pack(fill="x", padx=20, pady=5)
@@ -2084,7 +2056,11 @@ class CaratulaUIMixin:
             return
         if messagebox.askyesno("Confirmar", "¿Eliminar este Documento?"):
             obj["main_frame"].destroy()
-            if obj in self.ddt_data: self.ddt_data.remove(obj)
+            if obj in self.ddt_data:
+                self.ddt_data.remove(obj)
+                boton = self.ddt_data[0].pop("boton_copiar", None)
+                if boton is not None:
+                    boton.destroy()
             self.actualizar_combos_ddt()
 
     def agregar_salida(self, ddt_obj, data=None):
