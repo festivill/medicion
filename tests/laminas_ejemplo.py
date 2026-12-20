@@ -1,4 +1,4 @@
-"""Muestrario con datos ficticios. Uso desde el repo: python tests/laminas_ejemplo.py archivo.pdf"""
+"""Muestrario con datos ficticios. Uso: python tests/laminas_ejemplo.py archivo.pdf [resumen.pdf]"""
 from pathlib import Path
 import sys
 from unittest.mock import patch
@@ -115,6 +115,29 @@ def catalogo(destino):
     c.save()
 
 
+def resumen(destino):
+    """Una selección de los dibujos a modo de portada, sin datos de la instalación."""
+    w, h = 1060, 924
+    c = Canvas(str(destino), pagesize=(w, h))
+    c.setAuthor("Sistema de Medición")
+    c.setTitle("Medición · Selección de láminas técnicas")
+    p = Lienzo(c, 0, 0, w, h, alto=h * 1000 / w)
+    p.rect(0, 0, 1000, 6, "#00796E")
+    p.text(28, 33, "MEDICIÓN   /   LÁMINAS TÉCNICAS", 15, "#102E46", True, "w")
+    p.text(972, 33, "DATOS FICTICIOS", 11, "#00796E", True, "e")
+    for y in (53, 310, 587):
+        p.line([(28, y), (972, y)], "#B3CBD7")
+    p.line([(500, 325), (500, 852)], "#B3CBD7")
+    dibujar_unidad(ejemplo("BUQUE"), c, 30, 602, 1000, 258, "BABOR", "inicial", pdf=True)
+    for i, tipo in enumerate(("TANQUE FIJO", "CAMION CISTERNA", "GASODUCTO", "MEDICION ELECTRICA")):
+        x, y = 30 + (i % 2) * 515, 310 - (i // 2) * 293
+        dibujar_unidad(ejemplo(tipo), c, x, y, 485, 262, "AMBOS", "inicial", pdf=True)
+    c.showPage()
+    c.save()
+
+
 if __name__ == "__main__":
     with patch.object(tk, "_default_root", tk.Tcl()):
         catalogo(Path(sys.argv[1]))
+        if len(sys.argv) > 2:
+            resumen(Path(sys.argv[2]))
