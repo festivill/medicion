@@ -41,6 +41,23 @@ si el documento no los tenía. Si falta solo el nombre o el CUIT, completa
 el par cuando coincide el otro dato. Las plantillas de carátula no cambian
 los intervinientes de los documentos.
 
+## Láminas técnicas
+
+En la vista previa podés alternar entre la medición inicial y la final.
+El informe técnico usa los mismos dibujos vectoriales. Son esquemas sin
+escala. Los colores identifican el producto y el azul marca el agua libre.
+
+En buques, el porcentaje de altura se obtiene a partir del vacío medido
+con la UTI y la altura de referencia. **CB** identifica las carboneras.
+Para cargas de gas se indica la proporción de líquido cuando se conocen
+los dos volúmenes de fase. En gaseros con datos de proceso se muestran
+la presión y la temperatura. En tierra se distingue entre sondaje desde
+el fondo (INNAGE) y espacio libre (ULLAGE). Un guion indica que falta
+información para esa lectura.
+
+Para generar un muestrario de los 15 medios con datos ficticios, ejecutá
+`python tests/laminas_ejemplo.py ejemplo.pdf` con el entorno del programa.
+
 ## Actualización automática
 
 Al abrirse, el programa consulta en segundo plano si hay una versión nueva

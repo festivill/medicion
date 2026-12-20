@@ -389,10 +389,10 @@ class HelpersMixin:
         if any(x in prod_low for x in ["crudo","crude","pf"]): return self.PROD_COLORS["crudo"]
         if any(x in prod_low for x in ["nafta","gasolin","naphtha"]): return self.PROD_COLORS["nafta"]
         if any(x in prod_low for x in ["glp","propano","butano","gas licuado"]): return self.PROD_COLORS["glp"]
+        if any(x in prod_low for x in ["metanol","methanol","alcohol"]): return self.PROD_COLORS["metanol"]
         if any(x in prod_low for x in ["gnl","lng","metano","natural"]): return self.PROD_COLORS["gnl"]
         if any(x in prod_low for x in ["quim","acid","solvente","benceno","tolueno"]): return self.PROD_COLORS["quimico"]
         if any(x in prod_low for x in ["lubri","aceite"]): return self.PROD_COLORS["lubricante"]
-        if any(x in prod_low for x in ["metanol","methanol","alcohol"]): return self.PROD_COLORS["metanol"]
         if any(x in prod_low for x in ["slop","residuo"]): return self.PROD_COLORS["slop"]
         return self.PROD_COLORS["default"]
 
